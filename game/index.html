@@ -1,0 +1,330 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ember Court — a turn-based card duel</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23e2481f'/%3E%3Ctext x='16' y='23' font-size='20' text-anchor='middle' fill='%23ffe9c9'%3E%E2%99%A6%3C/text%3E%3C/svg%3E">
+<style>
+  :root {
+    --gold: #f2b544;
+    --gold-dim: #b98a2e;
+    --ember: #e2481f;
+    --ember-soft: #ff9a3c;
+    --felt: #12251d;
+    --felt-2: #0d1d16;
+    --panel: #1a2b23;
+    --panel-2: #22382c;
+    --ink: #f3ead8;
+    --ink-dim: #b8ab90;
+    --card-w: 118px;
+    --card-h: 164px;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0a0f0c; }
+  body {
+    font-family: Georgia, 'Times New Roman', serif;
+    color: var(--ink);
+    background:
+      radial-gradient(1200px 500px at 50% -10%, #2a1a08 0%, transparent 60%),
+      radial-gradient(900px 600px at 50% 115%, #1c2f24 0%, transparent 55%),
+      linear-gradient(180deg, #0d130e, #0a0f0c);
+  }
+  #app { position: fixed; inset: 0; display: flex; flex-direction: column; }
+  #status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+  /* ---- top bar ---- */
+  #topbar {
+    display: flex; align-items: center; gap: 18px;
+    padding: 8px 20px; border-bottom: 1px solid #3a2f1a;
+    background: linear-gradient(180deg, rgba(30,22,8,.85), rgba(20,15,5,.6));
+  }
+  #topbar .brand { font-size: 22px; letter-spacing: 3px; color: var(--gold); font-weight: bold; white-space: nowrap; }
+  #topbar .brand small { display: block; font-size: 10px; letter-spacing: 2px; color: var(--ink-dim); font-weight: normal; }
+  .stat-chip { background: #241b0c; border: 1px solid #5a4517; border-radius: 20px; padding: 4px 12px; font-size: 13px; white-space: nowrap; }
+  .stat-chip b { color: var(--gold); }
+  #topbar .spacer { flex: 1; }
+  .tbtn { background: #2a2113; color: var(--ink); border: 1px solid #6b5426; border-radius: 8px; padding: 6px 12px; font-family: inherit; font-size: 13px; cursor: pointer; }
+  .tbtn:hover { background: #3a2d17; border-color: var(--gold); }
+
+  /* ---- main layout ---- */
+  #main { flex: 1; display: flex; min-height: 0; }
+  #table { flex: 1; display: flex; flex-direction: column; align-items: center; padding: 6px 12px 0; min-width: 0; }
+
+  /* ---- fighters ---- */
+  .fighter { width: min(880px, 96%); display: flex; align-items: center; gap: 14px; padding: 6px 10px; border-radius: 12px; }
+  .fighter.rival { background: linear-gradient(90deg, rgba(120,20,8,.35), rgba(120,20,8,.08) 60%, transparent); border: 1px solid rgba(226,72,31,.35); }
+  .fighter.player { background: linear-gradient(90deg, rgba(20,90,60,.35), rgba(20,90,60,.08) 60%, transparent); border: 1px solid rgba(90,200,140,.3); }
+  .portrait {
+    width: 58px; height: 58px; border-radius: 50%; flex: none;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 30px; border: 2px solid var(--gold);
+  }
+  .portrait.rival { background: radial-gradient(circle at 35% 30%, #ff9a3c, #a11d04 70%); color: #ffe9c9; }
+  .portrait.player { background: radial-gradient(circle at 35% 30%, #7fe0a8, #14532d 70%); color: #eafff1; }
+  .fighter .who { min-width: 170px; }
+  .fighter .who .name { font-size: 17px; font-weight: bold; letter-spacing: 1px; }
+  .fighter .who .line { font-size: 12px; font-style: italic; color: var(--ink-dim); margin-top: 2px; min-height: 15px; }
+  .hpwrap { flex: 1; }
+  .hpbar { position: relative; height: 22px; background: #241410; border: 1px solid #5a2a1a; border-radius: 11px; overflow: hidden; }
+  .hpbar.player { background: #10241a; border-color: #1f5a3a; }
+  .hpfill { height: 100%; transition: width .45s ease; }
+  .hpbar.rival .hpfill { background: linear-gradient(90deg, #ff6a3c, #e2481f); }
+  .hpbar.player .hpfill { background: linear-gradient(90deg, #4ade80, #16a34a); }
+  .hptext { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: bold; color: #fff; text-shadow: 0 1px 2px #000; }
+  .badges { display: flex; gap: 6px; margin-top: 4px; font-size: 12px; }
+  .badge { background: #1c1a12; border: 1px solid #6b5426; border-radius: 12px; padding: 1px 8px; }
+  .badge.block { border-color: #3b82f6; color: #93c5fd; }
+  .badge.burn { border-color: #e2481f; color: #fca5a5; }
+  .badge.mana { border-color: var(--gold); color: var(--gold); }
+  .badge.deck { border-color: #4b5563; color: #d1d5db; }
+  .cardbacks { display: flex; align-items: center; gap: 4px; }
+  .cardback {
+    width: 26px; height: 38px; border-radius: 4px; flex: none;
+    background: repeating-linear-gradient(45deg, #7a1608 0 5px, #a11d04 5px 10px);
+    border: 1px solid #f2b544; box-shadow: 0 1px 3px rgba(0,0,0,.5);
+  }
+  .cardbacks .count { font-size: 12px; color: var(--ink-dim); margin-left: 2px; }
+
+  /* ---- centre stage ---- */
+  #stage {
+    position: relative; width: min(880px, 96%); flex: 1; min-height: 120px;
+    display: flex; align-items: center; justify-content: center; gap: 26px;
+  }
+  #stage .felt {
+    position: absolute; inset: 4px 0; border-radius: 18px;
+    background: radial-gradient(ellipse at center, #1d3a2a 0%, #12251d 55%, #0d1d16 100%);
+    border: 1px solid #2c4a38; box-shadow: inset 0 0 60px rgba(0,0,0,.55);
+  }
+  #stage .felt::after {
+    content: 'EMBER COURT'; position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+    font-size: 44px; letter-spacing: 14px; color: rgba(242,181,68,.07); font-weight: bold;
+  }
+  #played { position: relative; z-index: 2; display: flex; align-items: center; gap: 18px; }
+  #played .label { font-size: 12px; letter-spacing: 2px; color: var(--ink-dim); text-transform: uppercase; }
+  #turnbanner {
+    position: absolute; left: 50%; top: 50%; transform: translate(-50%,-50%) scale(.9);
+    z-index: 3; font-size: 30px; letter-spacing: 6px; color: var(--gold);
+    text-shadow: 0 2px 12px #000; opacity: 0; pointer-events: none; transition: opacity .25s, transform .25s;
+  }
+  #turnbanner.show { opacity: 1; transform: translate(-50%,-50%) scale(1); }
+  .floater {
+    position: absolute; z-index: 4; font-size: 30px; font-weight: bold; pointer-events: none;
+    text-shadow: 0 2px 6px #000; animation: floatup 1.1s ease-out forwards;
+  }
+  .floater.hurt { color: #ff6a3c; } .floater.pain { color: #f87171; } .floater.heal { color: #4ade80; }
+  @keyframes floatup { 0% { opacity: 0; transform: translateY(8px); } 15% { opacity: 1; } 100% { opacity: 0; transform: translateY(-46px); } }
+
+  /* ---- player controls ---- */
+  #controls { display: flex; align-items: center; gap: 14px; padding: 6px 0 2px; }
+  #endturn {
+    background: linear-gradient(180deg, #f2b544, #c78d1e); color: #241a05; border: 1px solid #ffe1a0;
+    font-family: inherit; font-size: 16px; font-weight: bold; letter-spacing: 1px;
+    padding: 10px 26px; border-radius: 10px; cursor: pointer; box-shadow: 0 3px 10px rgba(0,0,0,.5);
+  }
+  #endturn:hover:not(:disabled) { filter: brightness(1.1); }
+  #endturn:disabled { opacity: .45; cursor: default; }
+  #hint { font-size: 12px; color: var(--ink-dim); }
+  #manarow { display: flex; align-items: center; gap: 3px; font-size: 13px; }
+  .pip { color: #3a2f1a; font-size: 17px; }
+  .pip.on { color: #38bdf8; text-shadow: 0 0 8px #38bdf8; }
+
+  /* ---- hand ---- */
+  #hand {
+    display: flex; justify-content: center; align-items: flex-end; gap: 8px;
+    min-height: 178px; padding: 4px 8px 10px; width: 100%;
+  }
+  .card {
+    width: var(--card-w); height: var(--card-h); flex: none; position: relative;
+    background: linear-gradient(180deg, #f7efdc, #e8dcc0); color: #241a05;
+    border: 2px solid #8a6d2f; border-radius: 10px; cursor: pointer;
+    box-shadow: 0 4px 10px rgba(0,0,0,.55); transition: transform .14s ease, box-shadow .14s ease;
+    user-select: none; overflow: hidden;
+  }
+  .card:hover { transform: translateY(-16px) scale(1.04); box-shadow: 0 12px 22px rgba(0,0,0,.65); z-index: 5; }
+  .card.selected { transform: translateY(-18px); border-color: var(--gold); box-shadow: 0 0 0 2px var(--gold), 0 12px 22px rgba(0,0,0,.65); }
+  .card.cant { opacity: .55; cursor: not-allowed; }
+  .card .cost {
+    position: absolute; top: 5px; left: 5px; width: 26px; height: 26px; border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, #7dd3fc, #0369a1 75%); color: #fff;
+    display: flex; align-items: center; justify-content: center; font-weight: bold; font-size: 15px;
+    border: 1px solid #e0f2fe; z-index: 2;
+  }
+  .card .cname { position: absolute; top: 6px; left: 36px; right: 6px; font-size: 13px; font-weight: bold; letter-spacing: .3px; }
+  .card .art {
+    position: absolute; top: 30px; left: 6px; right: 6px; height: 62px; border-radius: 6px;
+    display: flex; align-items: center; justify-content: center; font-size: 40px; color: rgba(255,255,255,.92);
+    text-shadow: 0 2px 6px rgba(0,0,0,.45); border: 1px solid rgba(0,0,0,.25);
+  }
+  .card .value { position: absolute; top: 96px; left: 0; right: 0; text-align: center; font-size: 21px; font-weight: bold; }
+  .card .value small { font-size: 11px; font-weight: normal; color: #5b4a26; }
+  .card .ctext { position: absolute; bottom: 6px; left: 7px; right: 7px; font-size: 11px; line-height: 1.25; color: #4a3a1c; text-align: center; }
+  .card.played-anim { animation: playfly .5s ease forwards; }
+  @keyframes playfly { 0% { transform: translateY(0) scale(1); opacity: 1; } 100% { transform: translateY(-190px) scale(.85); opacity: 0; } }
+
+  /* ---- log panel ---- */
+  #logpanel { width: 248px; flex: none; border-left: 1px solid #3a2f1a; background: rgba(16,12,5,.55); display: flex; flex-direction: column; }
+  #logpanel h2 { margin: 0; padding: 10px 12px 6px; font-size: 13px; letter-spacing: 2px; color: var(--gold); text-transform: uppercase; }
+  #log { flex: 1; overflow-y: auto; padding: 0 12px 12px; font-size: 12.5px; line-height: 1.5; color: var(--ink-dim); }
+  #log div { border-bottom: 1px solid rgba(255,255,255,.05); padding: 3px 0; }
+  #log div:first-child { color: var(--ink); }
+
+  /* ---- overlays ---- */
+  .overlay {
+    position: fixed; inset: 0; z-index: 20; display: flex; align-items: center; justify-content: center;
+    background: radial-gradient(ellipse at center, rgba(20,12,4,.88), rgba(5,4,2,.96));
+  }
+  .overlay.hidden { display: none; }
+  .panel {
+    width: min(620px, 92vw); text-align: center; padding: 34px 40px 30px;
+    background: linear-gradient(180deg, #1d2b22, #101a14); border: 1px solid #6b5426; border-radius: 16px;
+    box-shadow: 0 20px 60px rgba(0,0,0,.7);
+  }
+  .panel h1 { margin: 0; font-size: 52px; letter-spacing: 6px; color: var(--gold); text-shadow: 0 0 24px rgba(242,181,68,.35); }
+  .panel h1.lose { color: #c9a0a0; text-shadow: 0 0 24px rgba(226,72,31,.4); }
+  .panel .sub { margin-top: 4px; font-size: 15px; font-style: italic; color: var(--ink-dim); }
+  .panel .rules { text-align: left; margin: 20px auto 6px; font-size: 14px; line-height: 1.65; max-width: 480px; }
+  .panel .rules b { color: var(--gold); }
+  .panel .stats { display: flex; justify-content: center; gap: 22px; margin: 18px 0 6px; }
+  .panel .stats .s { font-size: 13px; color: var(--ink-dim); }
+  .panel .stats .s b { display: block; font-size: 26px; color: var(--ink); }
+  .bigbtn {
+    margin-top: 20px; background: linear-gradient(180deg, #f2b544, #c78d1e); color: #241a05;
+    border: 1px solid #ffe1a0; font-family: inherit; font-size: 19px; font-weight: bold; letter-spacing: 1px;
+    padding: 13px 38px; border-radius: 12px; cursor: pointer; box-shadow: 0 4px 14px rgba(0,0,0,.5);
+  }
+  .bigbtn:hover { filter: brightness(1.1); }
+  .ghostbtn { margin-top: 12px; background: none; border: none; color: var(--ink-dim); font-family: inherit; font-size: 13px; cursor: pointer; text-decoration: underline; display: block; margin-left: auto; margin-right: auto; }
+  .panel .quote { margin-top: 14px; font-style: italic; color: var(--ink-dim); font-size: 14px; }
+  .best { margin-top: 10px; font-size: 13px; color: var(--gold); }
+  #help { text-align: left; }
+  #help h1 { font-size: 30px; text-align: center; }
+  #help ul { line-height: 1.7; font-size: 14px; }
+</style>
+</head>
+<body>
+<div id="app">
+  <header id="topbar">
+    <div class="brand">EMBER COURT<small>TURN-BASED CARD DUEL</small></div>
+    <div class="stat-chip">Turn <b id="stat-turn">1</b></div>
+    <div class="stat-chip">Damage dealt <b id="stat-dmg">0</b></div>
+    <div class="stat-chip">Cards played <b id="stat-cards">0</b></div>
+    <div class="stat-chip">Duels won <b id="stat-wins">0</b></div>
+    <div class="spacer"></div>
+    <button class="tbtn" id="btn-sound" type="button">Sound: on</button>
+    <button class="tbtn" id="btn-help" type="button">How to play</button>
+    <button class="tbtn" id="btn-restart" type="button">Restart duel</button>
+  </header>
+
+  <div id="main">
+    <div id="table">
+      <section class="fighter rival" aria-label="Rival">
+        <div class="portrait rival">♦</div>
+        <div class="who">
+          <div class="name" id="rival-name">Cinder Queen</div>
+          <div class="line" id="rival-line"></div>
+        </div>
+        <div class="hpwrap">
+          <div class="hpbar rival"><div class="hpfill" id="rival-hpfill"></div><div class="hptext" id="rival-hptext"></div></div>
+          <div class="badges">
+            <span class="badge block" id="rival-block"></span>
+            <span class="badge burn" id="rival-burn"></span>
+            <span class="badge deck" id="rival-deck"></span>
+          </div>
+        </div>
+        <div class="cardbacks" id="rival-hand"></div>
+      </section>
+
+      <div id="stage">
+        <div class="felt"></div>
+        <div id="played"></div>
+        <div id="turnbanner"></div>
+      </div>
+
+      <section class="fighter player" aria-label="You">
+        <div class="portrait player">⚔</div>
+        <div class="who">
+          <div class="name" id="player-name">Ember Knight</div>
+          <div class="line">You · first to 0 HP loses</div>
+        </div>
+        <div class="hpwrap">
+          <div class="hpbar player"><div class="hpfill" id="player-hpfill"></div><div class="hptext" id="player-hptext"></div></div>
+          <div class="badges">
+            <span class="badge block" id="player-block"></span>
+            <span class="badge burn" id="player-burn"></span>
+            <span class="badge deck" id="player-deck"></span>
+          </div>
+        </div>
+        <div id="manarow" aria-label="Mana"></div>
+      </section>
+
+      <div id="controls">
+        <button id="endturn" type="button">End turn</button>
+        <span id="hint">Click a card to play it · keys 1–7 play · Space ends turn</span>
+      </div>
+      <div id="hand" aria-label="Your hand"></div>
+    </div>
+
+    <aside id="logpanel" aria-label="Duel log">
+      <h2>Duel log</h2>
+      <div id="log"></div>
+    </aside>
+  </div>
+</div>
+
+<div class="overlay" id="title-screen">
+  <div class="panel">
+    <h1>EMBER COURT</h1>
+    <div class="sub">A duel of ember and ash — you against the Cinder Queen</div>
+    <div class="rules">
+      <b>Goal:</b> reduce the Queen to 0 HP before she does the same to you.<br>
+      <b>Mana:</b> grows 1 → 10, refills every turn. Cards cost mana to play.<br>
+      <b>Cards:</b> ⚔ damage · ◆ block · ✚ heal · ♦ burn · ↻ draw.<br>
+      <b>Burn</b> ticks at the start of the victim's turn. <b>Block</b> absorbs damage first.<br>
+      Empty deck? You take growing <b>fatigue</b> damage instead of drawing.
+    </div>
+    <button class="bigbtn" id="btn-play" type="button">▶ &nbsp;Enter the court</button>
+    <button class="ghostbtn" id="btn-how" type="button">How to play</button>
+    <div class="best" id="best-line"></div>
+  </div>
+</div>
+
+<div class="overlay hidden" id="win-screen">
+  <div class="panel">
+    <h1>VICTORY</h1>
+    <div class="sub">The Cinder Queen falls — the Ember Court is yours!</div>
+    <div class="stats" id="win-stats"></div>
+    <div class="quote" id="win-quote"></div>
+    <button class="bigbtn" id="btn-again-win" type="button">Duel again</button>
+  </div>
+</div>
+
+<div class="overlay hidden" id="loss-screen">
+  <div class="panel">
+    <h1 class="lose">DEFEAT</h1>
+    <div class="sub">The Queen keeps her throne — your flame is spent.</div>
+    <div class="stats" id="loss-stats"></div>
+    <div class="quote" id="loss-quote"></div>
+    <button class="bigbtn" id="btn-again-loss" type="button">Try again</button>
+  </div>
+</div>
+
+<div class="overlay hidden" id="help-screen">
+  <div class="panel" id="help">
+    <h1>How to play</h1>
+    <ul>
+      <li><b>Your turn:</b> mana refills and grows by 1 (up to 10), you draw a card. Play as many cards as your mana allows, then press <b>End turn</b> (or Space).</li>
+      <li><b>Attack cards</b> (⚔, ♦) hit the Queen; <b>block</b> (◆) and <b>heal</b> (✚) protect you; <b>draw</b> (↻) pulls more cards.</li>
+      <li><b>Burn</b> (♦) deals damage at the start of the victim's turn for 2 turns.</li>
+      <li><b>Block</b> absorbs damage before HP does, and stays until it is spent.</li>
+      <li>Run out of cards and you take <b>fatigue</b> damage that grows every draw — finish the duel fast.</li>
+      <li><b>Keys:</b> 1–7 play a card from your hand · Space ends turn · M mutes sound.</li>
+    </ul>
+    <button class="bigbtn" id="btn-close-help" type="button">Back to the court</button>
+  </div>
+</div>
+
+<p id="status" role="status" aria-live="polite"></p>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>

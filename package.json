@@ -1,0 +1,1 @@
+{"description":"Ember Court — a turn-based card duel for make.fun's best-card-game-20261218-0000 bounty","name":"ember-court","private":true,"scripts":{"hand-in":"node main.ts","start":"node serve.ts"},"type":"module"}
